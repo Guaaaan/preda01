@@ -25,11 +25,11 @@ public class ArgsParser
 		{
 			for(int j=0; (j<this.flags.length && j<target.length); j++)
 			{
-				if(target[j] == this.flags[i])
+				if(target[j].equals(this.flags[i]))
 					found.put(this.flags[i], target[j]);
 			}
 		}
-
+		
 		if(target.length <= found.size())
 			return found;
 
