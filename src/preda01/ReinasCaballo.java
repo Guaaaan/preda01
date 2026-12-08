@@ -1,154 +1,133 @@
 package preda01;
-import java.io.BufferedReader;
-import java.io.File;
-import java.nio.charset.Charset;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.OpenOption;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.nio.file.StandardOpenOption;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 
 public class ReinasCaballo {
 	
-	private static boolean trace;
-	private static boolean graph;
-	private static boolean help;
-	private static int col;
-	private static int row;
-	private static File source;
-	private static Path destination;
-	private static Charset charset;
-
-
 	public static void main(String[] args) {
-		// Init optional arguments default values
-		ReinasCaballo.trace = false;
-		ReinasCaballo.graph = false;
-		ReinasCaballo.help = false;
-
 		
-		// Set charset
-		ReinasCaballo.charset = StandardCharsets.UTF_8;
-
 		// Parse arguments
-		try {
-			ReinasCaballo.parseArgs(args);
-		} catch (Exception e) {
-			System.out.println("ERROR: " + e.getMessage());
+		ArgsParser ap = new ArgsParser(
+			new String[] {"-t", "-h", "-g"},
+			new String[] {"source"},
+			new String[] {"destination"});
+		
+		HashMap <String,String> args_map = ap.parseArgs(args);
+		
+		// No arguments or only help, print help and exit
+		if(args_map.size() == 0)
+		{
 			ReinasCaballo.printHelp();
 			return;
-		} 
-		
-		if (ReinasCaballo.help)
+		}
+
+		// Print only help
+		if (args_map.containsKey("-h"))
 		{
 			ReinasCaballo.printHelp();
-			if (args.length == 1)
+			if (args_map.size() == 1)
 				return;
 		}
 		
-		// Open source file
+		// Check source & destination files
+		// Source
+		FileManager fm = new FileManager();
+		String error = ReinasCaballo.checkArguments(args_map, fm);
+		if (error != null)
+		{
+			System.out.println(error);
+			return;
+		}
+
+		// Try to open source file
+		ArrayList<String> params;
 		try {
-			ReinasCaballo.readSource();
+			params = fm.readInput(args_map.get("source"), 1);
 		} catch (Exception e) {
-			System.out.println("ERROR reading file. No position found");
+			System.out.println("ERROR reading file: " + e.getMessage());
+			return;
 		}
 		
-		ReinasGame rg = new ReinasGame(ReinasCaballo.trace, ReinasCaballo.graph);
-		List<String> solution = rg.solve(ReinasCaballo.row, ReinasCaballo.col);
+		int row, col;
 		try
 		{
-			ReinasCaballo.writeOutput(solution);
-		} catch (Exception e) {
-			System.out.println(e.getStackTrace());
-			System.out.println("Error: " + e.getMessage());
+			row = Integer.parseInt(
+				(String)params.get(0).subSequence(0, 1)) - 1;
+			col = "abcdefgh".indexOf(
+				(String)params.get(0).subSequence(1, 2));
 		}
-	}
-	
-	private static void readSource() throws Exception{
-		String horse_pos;
-		try (BufferedReader br = Files.newBufferedReader(
-					Paths.get(ReinasCaballo.source.getAbsolutePath()),
-					ReinasCaballo.charset)){
-			horse_pos = br.readLine().strip(); 
-		}
-		ReinasCaballo.row = Integer.parseInt(
-				(String)horse_pos.subSequence(0, 1)) - 1;
-		ReinasCaballo.col = "abcdefgh".indexOf(
-				(String)horse_pos.subSequence(1, 2));
-        
-	}
-	
-	private static void writeOutput(List<String> result) throws Exception{
-		OpenOption[] write_options = new OpenOption[]{
-				StandardOpenOption.CREATE,
-				StandardOpenOption.TRUNCATE_EXISTING,
-                StandardOpenOption.WRITE};
-		Files.write(ReinasCaballo.destination, result, StandardCharsets.UTF_8, write_options);
-	}
-
-	private static void parseArgs(String[] args) throws Exception{
-		if (args.length == 0)
-			throw new Exception("No arguments passed");
-		
-		if (args.length == 1)
+		catch (Exception e)
 		{
-			if (args[0] == "-h") {
-				ReinasCaballo.help = true;
-				return;
-			}
-			throw new Exception("Files missing.");
+			System.out.println("ERROR parsing parameters: " + params);
+			return;
+		}
+		ReinasGame rg = new ReinasGame(
+				args_map.containsKey("-t"),
+				args_map.containsKey("-g"));
+		List<String> result = rg.solve(row, col);
+			
+		// If no output file was defined print output on screen
+		if (!args_map.containsKey("destination"))
+		{
+			for(int i=0; i<result.size(); i++)
+				System.out.println(result.get(i));
+			return;
+		}
+		
+		// Output file exists, means error
+		if (fm.fileExists(args_map.get("destination")))
+		{
+			System.out.println("ERROR File already exists: " + args_map.get("destination"));
+			return;
 		}
 
-		
-		//Parse arguments at the end first
-		ReinasCaballo.source = new File(args[args.length - 2]);
-		String destination_arg = (args[args.length - 1]);
-		
-		// Check source
-		if(!ReinasCaballo.source.exists())
-			throw new Exception("Source file does not exist.");
-
-		if(!ReinasCaballo.source.isFile())
-			throw new Exception("Source file is not a file.");
-		
-		if(!ReinasCaballo.source.canRead())
-			throw new Exception("Source file cannot be read.");
-		
-		// Check destination
-		// Raises InvalidPathException if path syntax is bad
-		ReinasCaballo.destination = Paths.get(destination_arg).toAbsolutePath().normalize();
-		// Check if parent folder exists
-        if (ReinasCaballo.destination.getParent() == null
-        	|| !Files.isDirectory(ReinasCaballo.destination.getParent())) {
-            throw new Exception(
-            		"Destination folder does not exist: " + 
-            		ReinasCaballo.destination.getParent());
-        }
-        if (!Files.isWritable(ReinasCaballo.destination.getParent())) {
-            throw new Exception("Destination folder is not writable: " + 
-            		ReinasCaballo.destination.getParent());
-        }
-			
-        // Check optional args
-		for(int i=args.length - 3; i>-1; i--) {
-			switch(args[i]) {
-			case "-t":
-				ReinasCaballo.trace = true;
-				break;
-			case "-h":
-				ReinasCaballo.help = true;
-				break;
-			case "-g":
-				ReinasCaballo.graph = true;
-				break;
-			default:
-				throw new Exception("Argument not recognized: " + args[i]);
-			}
+		// Write output file
+		try
+		{
+			fm.writeOutput(args_map.get("destination"), result);
+		} catch (Exception e) {
+			System.out.println("ERROR Writing output file: " + e.getMessage());
 		}
 	}
 	
+	private static String checkArguments(HashMap<String, String> args_map, FileManager fm)
+	{
+		if (!args_map.containsKey("source"))
+		{
+			return "ERROR: Source file argument not found.";
+		}
+		
+		int file_status = fm.analyzeSourceFile(args_map.get("source"));
+
+		if(file_status == FileManager.BAD_PATH)
+			return "ERROR: Bad path syntax: " + args_map.get("source");
+		else if(file_status == FileManager.FILE_NOT_FOUND)
+			return "ERROR: File not found: " + args_map.get("source");
+		else if(file_status == FileManager.NOT_A_FILE)
+			return "ERROR: Path is not a file: " + args_map.get("source");
+		else if(file_status == FileManager.FILE_UNREADABLE)
+			return "ERROR: Cannot read file: " + args_map.get("source");
+		//else --> FileManager.FILE_OK at this point
+		
+		//Destination
+		if (!args_map.containsKey("destination"))
+		{
+			return null;
+		}
+		
+		file_status = fm.analyzeDestinationFolder(args_map.get("destination"));
+		if(file_status == FileManager.BAD_PATH)
+			return "ERROR: Bad path syntax: " + args_map.get("destination");
+		else if(file_status == FileManager.FOLDER_NOT_FOUND)
+			return "ERROR: Folder not found: " + args_map.get("destination");
+		else if(file_status == FileManager.FOLDER_UNWRITABLE)
+			return "ERROR: Folder not writable: " + args_map.get("destination");
+		//else --> FileManager.FOLDER_OK at this point
+		
+		return null;
+	}
+
 	private static void printHelp() {
 		System.out.println("SINTAXIS: reinasCaballo [-t][-h] [-g] [fichero entrada] [fichero salida]");
 		System.out.println("          -t Traza cada paso");
